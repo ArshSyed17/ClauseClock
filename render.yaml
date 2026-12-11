@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: clauseclock-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: MCP_INTERNAL_SECRET
+        generateValue: true
+
+  - type: web
+    name: clauseclock-mcp-server
+    runtime: node
+    rootDir: mcp-server
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_URL
+        sync: false
+      - key: MCP_INTERNAL_SECRET
+        sync: false
+      - key: REQUEST_TIMEOUT_MS
+        value: "10000"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: MCP_PUBLIC_URL
+        sync: false
+      - key: MCP_OAUTH_PASSCODE
+        sync: false
+      - key: MCP_OAUTH_SIGNING_SECRET
+        generateValue: true
+      - key: MCP_CLIENT_TOKEN
+        sync: false
