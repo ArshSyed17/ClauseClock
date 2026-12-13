@@ -4,7 +4,19 @@ export function toISODate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function todayISO(): string {
+export function todayISO(timeZone?: string): string {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+    } catch {
+      /* fallback to browser local calendar date */
+    }
+  }
   return toISODate(new Date());
 }
 
@@ -40,12 +52,50 @@ export function formatShort(iso: string): string {
   return parseISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    month: 'short',
+export function formatDateTime(iso: string, timeZone?: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return formatDate(iso);
+  }
+  try {
+    return new Date(iso).toLocaleString('en-US', {
+      ...(timeZone ? { timeZone } : {}),
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return new Date(iso).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  }
+}
+
+export function formatActivityDayLabel(iso: string, timeZone?: string): string {
+  const d = new Date(iso);
+  const isoDay = (() => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        ...(timeZone ? { timeZone } : {}),
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(d);
+    } catch {
+      return toISODate(d);
+    }
+  })();
+  const today = todayISO(timeZone);
+  const yesterday = addDays(today, -1);
+  if (isoDay === today) return 'Today';
+  if (isoDay === yesterday) return 'Yesterday';
+  return parseISODate(isoDay).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
   });
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, FileText, Pencil, Plus, SearchX, Trash2 } from 'lucide-react';
 import { useData } from '../hooks/DataContext';
@@ -34,6 +34,11 @@ export default function Contracts() {
       .filter((c) => (status === 'All' || c.status === status) && (!q || [c.name, c.vendor, c.reference].some((s) => s.toLowerCase().includes(q))))
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
   }, [contracts, query, status]);
+
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (page > maxPage) setPage(maxPage);
+  }, [rows.length, page]);
 
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 

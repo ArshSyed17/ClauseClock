@@ -17,6 +17,7 @@ interface Props {
   pageSize?: number;
   initialQuery?: string;
   hideCompleted?: boolean;
+  today?: string;
   emptyAction?: ReactNode;
   onView: (o: Obligation) => void;
   onEdit: (o: Obligation) => void;
@@ -31,6 +32,7 @@ export function ObligationsTable({
   pageSize = 10,
   initialQuery = '',
   hideCompleted = false,
+  today,
   emptyAction,
   onView,
   onEdit,
@@ -77,6 +79,10 @@ export function ObligationsTable({
   }, [obligations, query, status, priority, category, sort, hideCompleted, contractName]);
 
   useEffect(() => setPage(1), [query, status, priority, category, sort]);
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(rows.length / pageSize));
+    if (page > maxPage) setPage(maxPage);
+  }, [rows.length, pageSize, page]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const filtersActive = query || status !== 'All' || priority !== 'All' || category !== 'All';
 
@@ -165,7 +171,7 @@ export function ObligationsTable({
                     <td className="td whitespace-nowrap">
                       <span className="block text-navy-900">{formatDate(o.dueDate)}</span>
                       {o.status !== 'Completed' && (
-                        <span className={`text-xs ${o.status === 'Overdue' ? 'font-medium text-rose-600' : 'text-slate-400'}`}>{relativeDue(o.dueDate)}</span>
+                        <span className={`text-xs ${o.status === 'Overdue' ? 'font-medium text-rose-600' : 'text-slate-400'}`}>{relativeDue(o.dueDate, today)}</span>
                       )}
                     </td>
                     <td className="td">

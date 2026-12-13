@@ -3,7 +3,7 @@ import { CalendarClock, CheckCircle2, FilePlus2, FileText, History, PencilLine, 
 import { useData } from '../hooks/DataContext';
 import { SourceBadge } from '../components/Badges';
 import { EmptyState, SelectFilter, Skeleton } from '../components/ui';
-import { formatDateTime, timeAgo } from '../lib/dates';
+import { formatActivityDayLabel, formatDateTime, timeAgo } from '../lib/dates';
 import type { ActivityType, RecordSource } from '../types';
 import { SOURCES } from '../types';
 
@@ -18,29 +18,20 @@ const ICONS: Record<ActivityType, { icon: LucideIcon; cls: string }> = {
   contract_deleted: { icon: Trash2, cls: 'bg-rose-50 text-rose-600' },
 };
 
-function dayLabel(iso: string): string {
-  const d = new Date(iso);
-  const t = new Date();
-  const y = new Date();
-  y.setDate(t.getDate() - 1);
-  if (d.toDateString() === t.toDateString()) return 'Today';
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-}
-
 export default function ActivityLog() {
-  const { activities, loading } = useData();
+  const { activities, settings, loading } = useData();
   const [source, setSource] = useState<RecordSource | 'All'>('All');
+  const timeZone = settings?.timezone;
 
   const groups = useMemo(() => {
     const filtered = activities.filter((a) => source === 'All' || a.source === source);
     const map = new Map<string, typeof filtered>();
     filtered.forEach((a) => {
-      const k = dayLabel(a.timestamp);
+      const k = formatActivityDayLabel(a.timestamp, timeZone);
       map.set(k, [...(map.get(k) ?? []), a]);
     });
     return [...map.entries()];
-  }, [activities, source]);
+  }, [activities, source, timeZone]);
 
   return (
     <div className="space-y-5">
@@ -74,7 +65,7 @@ export default function ActivityLog() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-navy-900">{a.description}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          {a.actor} · <time dateTime={a.timestamp} title={formatDateTime(a.timestamp)}>{formatDateTime(a.timestamp)} ({timeAgo(a.timestamp)})</time>
+                          {a.actor} · <time dateTime={a.timestamp} title={formatDateTime(a.timestamp, timeZone)}>{formatDateTime(a.timestamp, timeZone)} ({timeAgo(a.timestamp)})</time>
                         </p>
                       </div>
                       <SourceBadge source={a.source} />

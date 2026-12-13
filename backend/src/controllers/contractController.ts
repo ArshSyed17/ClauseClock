@@ -1,14 +1,25 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ContractModel } from '../models/Contract';
 import { ObligationModel } from '../models/Obligation';
+import { SettingsModel } from '../models/Settings';
 import { recordActivity } from '../services/activityLogger';
+import { serializeContract } from '../services/contractLogic';
+import { todayISODate } from '../services/obligationLogic';
 import { AppError } from '../middleware/validate';
 import type { CreateContractInput, UpdateContractInput } from '../validators/contractSchema';
 
+async function workspaceToday(): Promise<string> {
+  const settings = await SettingsModel.findOne().select('timezone').lean();
+  return todayISODate(new Date(), settings?.timezone);
+}
+
 export async function listContracts(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const docs = await ContractModel.find().sort({ createdAt: -1 });
-    res.status(200).json(docs.map((d) => d.toJSON()));
+    const [docs, today] = await Promise.all([
+      ContractModel.find().sort({ createdAt: -1 }),
+      workspaceToday(),
+    ]);
+    res.status(200).json(docs.map((d) => serializeContract(d, today)));
   } catch (err) {
     next(err);
   }
@@ -16,11 +27,14 @@ export async function listContracts(_req: Request, res: Response, next: NextFunc
 
 export async function getContractById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const doc = await ContractModel.findById(req.params.id);
+    const [doc, today] = await Promise.all([
+      ContractModel.findById(req.params.id),
+      workspaceToday(),
+    ]);
     if (!doc) {
       throw new AppError(404, 'Contract not found');
     }
-    res.status(200).json(doc.toJSON());
+    res.status(200).json(serializeContract(doc, today));
   } catch (err) {
     next(err);
   }
@@ -47,7 +61,8 @@ export async function createContract(req: Request, res: Response, next: NextFunc
       entityId: String(doc._id),
     });
 
-    res.status(201).json(doc.toJSON());
+    const today = await workspaceToday();
+    res.status(201).json(serializeContract(doc, today));
   } catch (err) {
     next(err);
   }
@@ -90,7 +105,8 @@ export async function updateContract(req: Request, res: Response, next: NextFunc
       entityId: String(updated._id),
     });
 
-    res.status(200).json(updated.toJSON());
+    const today = await workspaceToday();
+    res.status(200).json(serializeContract(updated, today));
   } catch (err) {
     next(err);
   }

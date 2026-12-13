@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js';
 import {
+  InvalidClientMetadataError,
   InvalidGrantError,
   InvalidRequestError,
+  InvalidTargetError,
   InvalidTokenError,
 } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type {
@@ -63,10 +65,29 @@ function timingSafeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function isAllowedRedirectUri(uri: string): boolean {
+  try {
+    const parsed = new URL(uri);
+    if (parsed.protocol === 'https:') return true;
+    return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function comparableResource(value: string | URL): string {
+  const text = String(value);
+  const hash = text.indexOf('#');
+  return (hash === -1 ? text : text.slice(0, hash)).replace(/\/$/, '');
+}
+
 export class ClauseClockOAuthProvider implements OAuthServerProvider {
   private readonly passcode: string;
   private readonly signingSecret: string;
   private readonly staticClientToken?: string;
+  private readonly resourceServerUrl?: URL;
   private readonly clients = new Map<string, OAuthClientInformationFull>();
   private readonly pendingAuth = new Map<string, PendingAuth>();
   private readonly authCodes = new Map<string, StoredCode>();
@@ -78,14 +99,25 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
     passcode: string;
     signingSecret: string;
     staticClientToken?: string;
+    resourceServerUrl?: URL;
   }) {
     this.passcode = options.passcode;
     this.signingSecret = options.signingSecret;
     this.staticClientToken = options.staticClientToken;
+    this.resourceServerUrl = options.resourceServerUrl;
 
     this.clientsStore = {
       getClient: (clientId: string) => this.clients.get(clientId),
       registerClient: (client: OAuthClientInformationFull) => {
+        if (
+          !Array.isArray(client.redirect_uris) ||
+          client.redirect_uris.length === 0 ||
+          client.redirect_uris.some((uri) => !isAllowedRedirectUri(uri))
+        ) {
+          throw new InvalidClientMetadataError(
+            'redirect_uris must use https:// or loopback http://localhost / http://127.0.0.1',
+          );
+        }
         if (this.clients.size >= MAX_STORED_ENTRIES) {
           const oldestKey = this.clients.keys().next().value;
           if (oldestKey) this.clients.delete(oldestKey);
@@ -256,6 +288,16 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
     params: AuthorizationParams,
     res: Response,
   ): Promise<void> {
+    if (!isAllowedRedirectUri(params.redirectUri)) {
+      throw new InvalidRequestError('Invalid redirect_uri scheme');
+    }
+    if (
+      params.resource &&
+      this.resourceServerUrl &&
+      comparableResource(params.resource) !== comparableResource(this.resourceServerUrl)
+    ) {
+      throw new InvalidTargetError('Requested resource does not match this MCP server');
+    }
     this.pruneExpired();
     if (this.pendingAuth.size >= MAX_STORED_ENTRIES) {
       const oldest = this.pendingAuth.keys().next().value;
@@ -364,7 +406,7 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
     return this.issueTokenPair(
       client.client_id,
       stored.scopes,
-      resource?.toString() ?? stored.resource,
+      resource?.toString() ?? stored.resource ?? this.resourceServerUrl?.toString(),
     );
   }
 
@@ -385,11 +427,14 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
       throw new InvalidGrantError('Refresh token was issued to another client');
     }
 
+    // Enforce refresh-token rotation by revoking the consumed token ID
+    this.revokedTokens.set(payload.jti, payload.exp);
+
     const grantedScopes = scopes && scopes.length > 0 ? scopes : payload.scopes;
     return this.issueTokenPair(
       client.client_id,
       grantedScopes,
-      resource?.toString() ?? payload.resource,
+      resource?.toString() ?? payload.resource ?? this.resourceServerUrl?.toString(),
     );
   }
 
@@ -400,6 +445,7 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
         clientId: 'static-bearer-client',
         scopes: ['mcp:tools'],
         expiresAt: Math.floor(Date.now() / 1000) + 3600,
+        resource: this.resourceServerUrl,
       };
     }
 
@@ -409,7 +455,7 @@ export class ClauseClockOAuthProvider implements OAuthServerProvider {
       clientId: payload.clientId,
       scopes: payload.scopes,
       expiresAt: payload.exp,
-      resource: payload.resource ? new URL(payload.resource) : undefined,
+      resource: payload.resource ? new URL(payload.resource) : this.resourceServerUrl,
     };
   }
 

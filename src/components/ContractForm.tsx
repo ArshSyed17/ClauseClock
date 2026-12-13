@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { SourceBadge } from './Badges';
 import { Modal } from './Modal';
 import { Field } from './ui';
 import type { Contract, ContractInput } from '../types';
@@ -137,12 +138,10 @@ export function ContractForm({ open, contract, onClose, onSubmit }: Props) {
             ))}
           </select>
         </Field>
-        <Field label="Source" error={errors.source}>
-          <select className={cls('source')} value={values.source} onChange={(e) => set('source', e.target.value as ContractInput['source'])}>
-            {SOURCES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+        <Field label="Source" hint="Set automatically (Manual in UI, Claude via MCP from MCP server)">
+          <div className="flex h-[38px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3">
+            <SourceBadge source={values.source} />
+          </div>
         </Field>
         <div className="sm:col-span-2">
           <Field label="Notes">

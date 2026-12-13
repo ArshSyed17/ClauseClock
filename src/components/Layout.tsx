@@ -107,25 +107,79 @@ function useCrumbs(): { title: string; crumbs: { label: string; to?: string }[] 
   return { title: rootTitle, crumbs: [{ label: 'Home', to: '/' }, { label: rootTitle }] };
 }
 
+const DISMISSED_KEY = 'clauseclock:dismissed-alerts';
+
+function readDismissed(): string[] {
+  try {
+    const raw = localStorage.getItem(DISMISSED_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function Header({ onMenu }: { onMenu: () => void }) {
   const { title, crumbs } = useCrumbs();
-  const { obligations, contracts, settings } = useData();
+  const { obligations, contracts, activities, settings } = useData();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>(readDismissed);
 
-  const today = todayISO();
-  const alerts = [
-    ...obligations
-      .filter((o) => o.status === 'Overdue')
-      .map((o) => ({ id: o.id, text: `${o.title} is overdue`, tone: 'bg-rose-500', to: '/obligations' })),
-    ...obligations
-      .filter((o) => o.status !== 'Completed' && o.status !== 'Overdue' && daysBetween(today, o.dueDate) <= 3)
-      .map((o) => ({ id: o.id, text: `${o.title} is due soon`, tone: 'bg-amber-500', to: '/obligations' })),
-    ...contracts
-      .filter((c) => c.status === 'Expiring Soon')
-      .map((c) => ({ id: c.id, text: `${c.name} renews in ${Math.max(0, daysBetween(today, c.renewalDate))} days`, tone: 'bg-brand-500', to: `/contracts/${c.id}` })),
-  ].slice(0, 8);
+  const today = todayISO(settings?.timezone);
+  const prefs = settings?.notifications;
+  const leadDays = prefs?.reminderLeadDays ?? 7;
+
+  const rawAlerts = [
+    ...(prefs?.overdue !== false
+      ? obligations
+          .filter((o) => o.status === 'Overdue')
+          .map((o) => ({ id: `ov-${o.id}-${o.dueDate}`, text: `${o.title} is overdue`, tone: 'bg-rose-500', to: '/obligations' }))
+      : []),
+    ...(prefs?.dueSoon !== false
+      ? obligations
+          .filter((o) => {
+            if (o.status === 'Completed' || o.status === 'Overdue') return false;
+            const d = daysBetween(today, o.dueDate);
+            return d >= 0 && d <= leadDays;
+          })
+          .map((o) => ({ id: `due-${o.id}-${o.dueDate}`, text: `${o.title} is due soon`, tone: 'bg-amber-500', to: '/obligations' }))
+      : []),
+    ...(prefs?.renewals !== false
+      ? contracts
+          .filter((c) => {
+            if (c.status === 'Expired' || c.status === 'Draft') return false;
+            const d = daysBetween(today, c.renewalDate);
+            return c.status === 'Expiring Soon' || (d >= 0 && d <= Math.max(leadDays, 30));
+          })
+          .map((c) => ({
+            id: `ren-${c.id}-${c.renewalDate}`,
+            text: `${c.name} renews in ${Math.max(0, daysBetween(today, c.renewalDate))} days`,
+            tone: 'bg-brand-500',
+            to: `/contracts/${c.id}`,
+          }))
+      : []),
+    ...(prefs?.mcpActivity
+      ? activities
+          .filter((a) => a.source === 'Claude via MCP')
+          .slice(0, 3)
+          .map((a) => ({ id: `mcp-${a.id}`, text: `Claude: ${a.description}`, tone: 'bg-brand-600', to: '/activity' }))
+      : []),
+  ];
+
+  const dedupedAlerts = Array.from(new Map(rawAlerts.map((a) => [a.id, a])).values());
+  const alerts = dedupedAlerts.filter((a) => !dismissed.includes(a.id)).slice(0, 8);
+
+  const dismissAlerts = (ids: string[]) => {
+    const activeIds = new Set(dedupedAlerts.map((a) => a.id));
+    const next = Array.from(new Set([...dismissed.filter((id) => activeIds.has(id)), ...ids]));
+    setDismissed(next);
+    try {
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore storage errors */
+    }
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,22 +221,43 @@ function Header({ onMenu }: { onMenu: () => void }) {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
               <div className="absolute right-0 z-50 mt-2 w-80 max-w-[85vw] rounded-xl border border-slate-200 bg-white shadow-pop">
-                <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-navy-900">Notifications</div>
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <span className="text-sm font-semibold text-navy-900">Notifications</span>
+                  {alerts.length > 0 && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-brand-700 hover:underline"
+                      onClick={() => dismissAlerts(alerts.map((a) => a.id))}
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
                 {alerts.length === 0 ? (
                   <p className="px-4 py-6 text-center text-sm text-slate-500">You're all caught up.</p>
                 ) : (
                   <ul className="max-h-80 divide-y divide-slate-50 overflow-y-auto">
                     {alerts.map((a) => (
-                      <li key={a.id}>
+                      <li key={a.id} className="flex items-start gap-2 pr-2 hover:bg-slate-50">
                         <button
-                          className="flex w-full items-start gap-3 px-4 py-3 text-left text-sm text-navy-800 hover:bg-slate-50"
+                          className="flex flex-1 items-start gap-3 py-3 pl-4 text-left text-sm text-navy-800"
                           onClick={() => {
+                            dismissAlerts([a.id]);
                             setOpen(false);
                             navigate(a.to);
                           }}
                         >
                           <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.tone}`} />
-                          {a.text}
+                          <span>{a.text}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Dismiss ${a.text}`}
+                          title="Dismiss"
+                          className="mt-2.5 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                          onClick={() => dismissAlerts([a.id])}
+                        >
+                          <X className="h-3.5 w-3.5" />
                         </button>
                       </li>
                     ))}

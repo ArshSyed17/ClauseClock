@@ -162,7 +162,7 @@ export function buildSeedObligations(): Obligation[] {
       status: r[5],
       assignee: TEAM[r[6]],
       source: r[7],
-      completedAt: completed ? addDays(dueDate, -1) : undefined,
+      completedAt: completed ? `${addDays(dueDate, -1)}T12:00:00.000Z` : undefined,
       createdAt: created,
       updatedAt: created,
     };

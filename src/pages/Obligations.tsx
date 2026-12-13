@@ -3,11 +3,13 @@ import { Plus } from 'lucide-react';
 import { useData } from '../hooks/DataContext';
 import { useObligationManager } from '../hooks/useObligationManager';
 import { ObligationsTable } from '../components/ObligationsTable';
+import { todayISO } from '../lib/dates';
 
 export default function Obligations() {
-  const { obligations, contracts, loading } = useData();
+  const { obligations, contracts, settings, loading } = useData();
   const mgr = useObligationManager();
   const [params] = useSearchParams();
+  const today = todayISO(settings?.timezone);
 
   return (
     <div className="space-y-5">
@@ -26,6 +28,7 @@ export default function Obligations() {
           contracts={contracts}
           loading={loading}
           pageSize={10}
+          today={today}
           initialQuery={params.get('q') ?? ''}
           emptyAction={
             <button className="btn-primary" onClick={mgr.openCreate}>

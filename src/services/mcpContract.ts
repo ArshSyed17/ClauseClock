@@ -3,14 +3,11 @@ import { completeObligation, createObligation, getObligation, getObligations, up
 import { createContract, getContracts } from './contractService';
 
 /**
- * MCP PREPARATION — contract only, NOT a connection.
+ * MCP tool & endpoint reference matching mcp-server/src/tools/registerTools.ts.
  *
- * ClauseClock contains no AI and opens no MCP connection. This module documents and
- * type-checks the seven actions the future MCP server will call. When the Node.js +
- * Express + MongoDB backend exists, each action maps 1:1 to a REST endpoint and the
- * MCP server will call that API with `source: "Claude via MCP"` on every record it creates.
- *
- * Nothing in the UI calls this module, and nothing here reports a fake MCP success.
+ * ClauseClock contains no embedded AI models or AI APIs. External Claude clients
+ * connect to the standalone Streamable HTTP MCP server (`mcp-server/`), which
+ * forwards authenticated requests to the Express REST API with `source: "Claude via MCP"`.
  */
 
 export const MCP_ACTIONS = [

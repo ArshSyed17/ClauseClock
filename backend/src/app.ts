@@ -4,6 +4,7 @@ import { getAppEnv } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
 import { authenticateMcpHeader } from './middleware/mcpAuth';
 import { notFoundHandler } from './middleware/notFound';
+import { createRateLimiter, securityHeaders } from './middleware/security';
 import activityRoutes from './routes/activityRoutes';
 import contractRoutes from './routes/contractRoutes';
 import healthRoutes from './routes/healthRoutes';
@@ -18,6 +19,8 @@ export function createApp(): Express {
 
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
   app.use(
     cors({
@@ -38,6 +41,7 @@ export function createApp(): Express {
   app.use(authenticateMcpHeader);
 
   app.use('/health', healthRoutes);
+  app.use('/api', createRateLimiter(300, 15 * 60 * 1000));
   app.use('/api/obligations', obligationRoutes);
   app.use('/api/contracts', contractRoutes);
   app.use('/api/activity', activityRoutes);

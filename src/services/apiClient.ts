@@ -25,6 +25,11 @@ export function isApiMode(): boolean {
   return getApiBaseUrl().length > 0;
 }
 
+export function getMcpServerUrl(): string {
+  const raw = import.meta.env.VITE_MCP_SERVER_URL ?? '';
+  return raw.trim().replace(/\/+$/, '');
+}
+
 function extractErrorMessage(body: unknown, status: number, statusText: string): string {
   if (body && typeof body === 'object') {
     const record = body as Record<string, unknown>;

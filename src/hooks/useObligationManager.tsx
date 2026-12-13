@@ -46,6 +46,7 @@ export function useObligationManager() {
       <ObligationDetail
         obligation={viewing}
         contract={data.contracts.find((c) => c.id === viewing?.contractId)}
+        timeZone={data.settings?.timezone}
         onClose={() => setViewing(null)}
         onEdit={openEdit}
         onDelete={(o) => {

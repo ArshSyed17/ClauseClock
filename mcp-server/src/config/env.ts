@@ -117,6 +117,17 @@ const serverEnvSchema = rawBaseEnvSchema
           'Production MCP server requires public client auth: configure OAuth 2.1 (MCP_PUBLIC_URL, MCP_OAUTH_PASSCODE, MCP_OAUTH_SIGNING_SECRET) or MCP_CLIENT_TOKEN',
       });
     }
+
+    if (data.NODE_ENV === 'production' && data.MCP_PUBLIC_URL) {
+      const protocol = new URL(data.MCP_PUBLIC_URL).protocol;
+      if (protocol !== 'https:') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['MCP_PUBLIC_URL'],
+          message: 'MCP_PUBLIC_URL must use https:// in production',
+        });
+      }
+    }
   });
 
 export type McpAppEnv = z.infer<typeof baseEnvSchema>;

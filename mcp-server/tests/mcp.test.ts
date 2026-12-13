@@ -296,6 +296,96 @@ test('MCP OAuth 2.1 + PKCE flow issues access token for /mcp', async () => {
       }),
     });
     assert.equal(refreshRes.status, 200);
+    const rotated = (await refreshRes.json()) as { access_token: string; refresh_token: string };
+    assert.ok(rotated.access_token);
+
+    // Replaying the consumed refresh token must fail after rotation
+    const replayRefreshRes = await fetch(`${baseUrl}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: tokens.refresh_token,
+        client_id: registered.client_id,
+        resource: 'http://127.0.0.1/mcp',
+      }),
+    });
+    assert.equal(replayRefreshRes.status, 400);
+
+    // Invalid redirect_uri on /register must be rejected
+    const badRegRes = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Unsafe Redirect Client',
+        redirect_uris: ['http://evil.example.com/callback'],
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      }),
+    });
+    assert.equal(badRegRes.status, 400);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  }
+});
+
+test('MCP combined OAuth 2.1 + static Bearer token + /oauth/approve rate limit', async () => {
+  const clientToken = 'combined-static-bearer-token-123456';
+  const passcode = 'oauth-admin-passcode-123456';
+  const signingSecret = 'oauth-hmac-signing-secret-must-be-32-chars-minimum';
+  const client = new ClauseClockBackendClient({
+    backendUrl: 'http://127.0.0.1:59999',
+    mcpSecret: 'internal-backend-secret-654321',
+    timeoutMs: 8000,
+  });
+  const app = createMcpApp({
+    backendClient: client,
+    authConfig: {
+      oauth: {
+        publicUrl: 'http://127.0.0.1',
+        passcode,
+        signingSecret,
+      },
+      clientToken,
+    },
+  });
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const addr = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    await withMcpClient(
+      `${baseUrl}/mcp`,
+      async (mcpClient) => {
+        const listed = await mcpClient.listTools();
+        assert.deepEqual(listed.tools.map((t) => t.name).sort(), EXPECTED_TOOLS);
+      },
+      clientToken,
+    );
+
+    // Rate limit on /oauth/approve triggers 429 after 10 attempts
+    let saw429 = false;
+    for (let i = 0; i < 12; i++) {
+      const r = await fetch(`${baseUrl}/oauth/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          requestId: 'missing',
+          passcode: 'bad',
+          decision: 'approve',
+        }),
+      });
+      if (r.status === 429) {
+        saw429 = true;
+        break;
+      }
+    }
+    assert.equal(saw429, true);
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));

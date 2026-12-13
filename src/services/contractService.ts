@@ -1,5 +1,6 @@
 import { buildSeedContracts, buildSeedObligations } from '../data/seed';
-import type { Contract, ContractInput, Obligation } from '../types';
+import { daysBetween, todayISO } from '../lib/dates';
+import type { Contract, ContractInput, ContractStatus, Obligation } from '../types';
 import { ApiError, apiRequest, isApiMode } from './apiClient';
 import { latency, newId, readStore, writeStore } from './storage';
 import { logActivity } from './activityService';
@@ -12,6 +13,24 @@ import { logActivity } from './activityService';
 
 const KEY = 'contracts';
 
+export function effectiveContractStatus(
+  c: Pick<Contract, 'status' | 'endDate' | 'renewalDate'>,
+  today = todayISO(),
+): ContractStatus {
+  if (c.status === 'Draft') return 'Draft';
+  if (c.endDate < today) return 'Expired';
+  const daysToEnd = daysBetween(today, c.endDate);
+  const daysToRenewal = daysBetween(today, c.renewalDate);
+  if ((daysToEnd >= 0 && daysToEnd <= 45) || (daysToRenewal >= 0 && daysToRenewal <= 45)) {
+    return 'Expiring Soon';
+  }
+  return 'Active';
+}
+
+function normalise(c: Contract): Contract {
+  return { ...c, status: effectiveContractStatus(c) };
+}
+
 function load(): Contract[] {
   return readStore<Contract[]>(KEY, buildSeedContracts);
 }
@@ -22,29 +41,33 @@ function save(items: Contract[]): void {
 
 export async function getContracts(): Promise<Contract[]> {
   if (isApiMode()) {
-    return apiRequest<Contract[]>('/api/contracts');
+    const items = await apiRequest<Contract[]>('/api/contracts');
+    return items.map(normalise);
   }
-  return latency(load());
+  return latency(load().map(normalise));
 }
 
 export async function getContract(id: string): Promise<Contract | undefined> {
   if (isApiMode()) {
     try {
-      return await apiRequest<Contract>(`/api/contracts/${encodeURIComponent(id)}`);
+      const found = await apiRequest<Contract>(`/api/contracts/${encodeURIComponent(id)}`);
+      return normalise(found);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return undefined;
       throw e;
     }
   }
-  return latency(load().find((c) => c.id === id), 150);
+  const found = load().find((c) => c.id === id);
+  return latency(found ? normalise(found) : undefined, 150);
 }
 
 export async function createContract(data: ContractInput): Promise<Contract> {
   if (isApiMode()) {
-    return apiRequest<Contract>('/api/contracts', {
+    const created = await apiRequest<Contract>('/api/contracts', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    return normalise(created);
   }
 
   const now = new Date().toISOString();
@@ -56,15 +79,16 @@ export async function createContract(data: ContractInput): Promise<Contract> {
     source: contract.source,
     entityId: contract.id,
   });
-  return latency(contract);
+  return latency(normalise(contract));
 }
 
 export async function updateContract(id: string, data: Partial<ContractInput>): Promise<Contract> {
   if (isApiMode()) {
-    return apiRequest<Contract>(`/api/contracts/${encodeURIComponent(id)}`, {
+    const updated = await apiRequest<Contract>(`/api/contracts/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+    return normalise(updated);
   }
 
   const items = load();
@@ -79,7 +103,7 @@ export async function updateContract(id: string, data: Partial<ContractInput>): 
     source: 'Manual',
     entityId: id,
   });
-  return latency(next);
+  return latency(normalise(next));
 }
 
 export async function deleteContract(id: string): Promise<void> {

@@ -1,10 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ContractModel } from '../models/Contract';
 import { ObligationModel } from '../models/Obligation';
+import { SettingsModel } from '../models/Settings';
 import { recordActivity } from '../services/activityLogger';
-import { serializeObligation } from '../services/obligationLogic';
+import { serializeObligation, todayISODate } from '../services/obligationLogic';
 import { AppError } from '../middleware/validate';
 import type { CreateObligationInput, UpdateObligationInput } from '../validators/obligationSchema';
+
+async function workspaceToday(): Promise<string> {
+  const settings = await SettingsModel.findOne().select('timezone').lean();
+  return todayISODate(new Date(), settings?.timezone);
+}
 
 export async function listObligations(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +25,11 @@ export async function listObligations(req: Request, res: Response, next: NextFun
       filter.category = req.query.category.trim();
     }
 
-    const docs = await ObligationModel.find(filter).sort({ createdAt: -1 });
-    let result = docs.map((d) => serializeObligation(d));
+    const [docs, today] = await Promise.all([
+      ObligationModel.find(filter).sort({ createdAt: -1 }),
+      workspaceToday(),
+    ]);
+    let result = docs.map((d) => serializeObligation(d, today));
 
     if (typeof req.query.status === 'string' && req.query.status.trim()) {
       const targetStatus = req.query.status.trim();
@@ -35,11 +44,14 @@ export async function listObligations(req: Request, res: Response, next: NextFun
 
 export async function getObligationById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const doc = await ObligationModel.findById(req.params.id);
+    const [doc, today] = await Promise.all([
+      ObligationModel.findById(req.params.id),
+      workspaceToday(),
+    ]);
     if (!doc) {
       throw new AppError(404, 'Obligation not found');
     }
-    res.status(200).json(serializeObligation(doc));
+    res.status(200).json(serializeObligation(doc, today));
   } catch (err) {
     next(err);
   }
@@ -73,7 +85,8 @@ export async function createObligation(req: Request, res: Response, next: NextFu
       entityId: String(doc._id),
     });
 
-    res.status(201).json(serializeObligation(doc));
+    const today = await workspaceToday();
+    res.status(201).json(serializeObligation(doc, today));
   } catch (err) {
     next(err);
   }
@@ -145,7 +158,8 @@ export async function updateObligation(req: Request, res: Response, next: NextFu
       });
     }
 
-    res.status(200).json(serializeObligation(updated));
+    const today = await workspaceToday();
+    res.status(200).json(serializeObligation(updated, today));
   } catch (err) {
     next(err);
   }
@@ -170,7 +184,8 @@ export async function completeObligation(req: Request, res: Response, next: Next
       entityId: String(updated._id),
     });
 
-    res.status(200).json(serializeObligation(updated));
+    const today = await workspaceToday();
+    res.status(200).json(serializeObligation(updated, today));
   } catch (err) {
     next(err);
   }

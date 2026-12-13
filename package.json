@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild tests/frontend.test.ts --bundle --platform=node --format=esm --outfile=dist-test/frontend.test.mjs && node --test dist-test/frontend.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

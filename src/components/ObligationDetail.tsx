@@ -3,7 +3,7 @@ import { CheckCircle2, Pencil, Trash2 } from 'lucide-react';
 import { Modal } from './Modal';
 import { PriorityBadge, SourceBadge, StatusBadge } from './Badges';
 import type { Contract, Obligation } from '../types';
-import { formatDate, formatDateTime, relativeDue } from '../lib/dates';
+import { formatDate, formatDateTime, relativeDue, todayISO } from '../lib/dates';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -17,20 +17,21 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 interface Props {
   obligation: Obligation | null;
   contract?: Contract;
+  timeZone?: string;
   onClose: () => void;
   onEdit: (o: Obligation) => void;
   onDelete: (o: Obligation) => void;
   onComplete: (o: Obligation) => void;
 }
 
-export function ObligationDetail({ obligation: o, contract, onClose, onEdit, onDelete, onComplete }: Props) {
+export function ObligationDetail({ obligation: o, contract, timeZone, onClose, onEdit, onDelete, onComplete }: Props) {
   if (!o) return null;
   return (
     <Modal
       open
       onClose={onClose}
       title={o.title}
-      subtitle={o.status === 'Completed' ? 'Completed' : relativeDue(o.dueDate)}
+      subtitle={o.status === 'Completed' ? 'Completed' : relativeDue(o.dueDate, todayISO(timeZone))}
       footer={
         <>
           <button className="btn-secondary !text-rose-600" onClick={() => onDelete(o)}>
@@ -68,8 +69,8 @@ export function ObligationDetail({ obligation: o, contract, onClose, onEdit, onD
         <Row label="Due date">{formatDate(o.dueDate)}</Row>
         <Row label="Reminder">{formatDate(o.reminderDate)}</Row>
         <Row label="Assigned to">{o.assignee}</Row>
-        {o.completedAt && <Row label="Completed">{formatDateTime(o.completedAt)}</Row>}
-        <Row label="Last updated">{formatDateTime(o.updatedAt)}</Row>
+        {o.completedAt && <Row label="Completed">{formatDateTime(o.completedAt, timeZone)}</Row>}
+        <Row label="Last updated">{formatDateTime(o.updatedAt, timeZone)}</Row>
       </dl>
     </Modal>
   );

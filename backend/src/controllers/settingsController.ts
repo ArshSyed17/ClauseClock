@@ -25,10 +25,11 @@ export async function updateSettings(req: Request, res: Response, next: NextFunc
     const { notifications, ...topLevel } = body;
     doc.set(topLevel);
     if (notifications) {
-      doc.notifications = {
-        ...doc.notifications,
+      const currentNotifications = doc.toObject().notifications;
+      doc.set('notifications', {
+        ...currentNotifications,
         ...notifications,
-      };
+      });
     }
 
     const updated = await doc.save();

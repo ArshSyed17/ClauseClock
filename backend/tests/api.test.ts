@@ -7,7 +7,8 @@ import { connectDatabase, disconnectDatabase } from '../src/config/db';
 import { ActivityModel } from '../src/models/Activity';
 import { ContractModel } from '../src/models/Contract';
 import { ObligationModel } from '../src/models/Obligation';
-import { effectiveStatus } from '../src/services/obligationLogic';
+import { effectiveContractStatus } from '../src/services/contractLogic';
+import { effectiveStatus, todayISODate } from '../src/services/obligationLogic';
 import { createContractSchema, updateContractSchema } from '../src/validators/contractSchema';
 import { createObligationSchema, updateObligationSchema } from '../src/validators/obligationSchema';
 import { updateSettingsSchema } from '../src/validators/settingsSchema';
@@ -37,6 +38,17 @@ test('effectiveStatus derives Overdue dynamically without overwriting Completed'
   assert.equal(effectiveStatus('Completed', '2026-12-01', today), 'Completed');
   assert.equal(effectiveStatus('Pending', '2026-12-11', today), 'Pending');
   assert.equal(effectiveStatus('Overdue', '2026-12-15', today), 'Pending');
+
+  // Timezone-aware calendar date check (prevents UTC midnight shift)
+  const utcLateNight = new Date('2026-12-12T03:00:00.000Z');
+  assert.equal(todayISODate(utcLateNight, 'America/New_York'), '2026-12-11');
+  assert.equal(todayISODate(utcLateNight, 'Asia/Kolkata'), '2026-12-12');
+
+  // Contract status derivation preserves Draft and calculates Expired / Expiring Soon
+  assert.equal(effectiveContractStatus('Draft', '2020-01-01', '2020-01-01', today), 'Draft');
+  assert.equal(effectiveContractStatus('Active', '2026-12-10', '2026-12-10', today), 'Expired');
+  assert.equal(effectiveContractStatus('Active', '2027-06-01', '2027-01-15', today), 'Expiring Soon');
+  assert.equal(effectiveContractStatus('Active', '2027-06-01', '2027-05-01', today), 'Active');
 });
 
 test('Zod obligation validation accepts valid payload and rejects invalid inputs', () => {

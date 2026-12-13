@@ -18,6 +18,27 @@ import { createStaticBearerAuthMiddleware } from './middleware/clientAuth.js';
 import { ClauseClockBackendClient } from './services/backendClient.js';
 import { createClauseClockMcpServer } from './tools/registerTools.js';
 
+function createPasscodeRateLimiter(maxAttempts = 10, windowMs = 15 * 60 * 1000): RequestHandler {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const key = req.ip || 'unknown';
+    const current = hits.get(key);
+    if (!current || current.resetAt <= now) {
+      if (hits.size > 1000) hits.clear();
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (current.count >= maxAttempts) {
+      res.status(429).type('text/plain').send('Too many authorization attempts. Please wait and try again.');
+      return;
+    }
+    current.count += 1;
+    next();
+  };
+}
+
 export interface McpAuthConfig {
   oauth?: {
     publicUrl: string;
@@ -62,6 +83,16 @@ export function createMcpApp(options: CreateMcpExpressOptions = {}): Express {
 
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   const allowedOrigins = (
     options.allowedOrigins ??
@@ -107,6 +138,7 @@ export function createMcpApp(options: CreateMcpExpressOptions = {}): Express {
       passcode: oauthConfig.passcode,
       signingSecret: oauthConfig.signingSecret,
       staticClientToken: clientToken,
+      resourceServerUrl,
     });
 
     app.use(
@@ -120,6 +152,7 @@ export function createMcpApp(options: CreateMcpExpressOptions = {}): Express {
     );
     app.post(
       '/oauth/approve',
+      createPasscodeRateLimiter(),
       express.urlencoded({ extended: false }),
       provider.handleApprovalPost,
     );

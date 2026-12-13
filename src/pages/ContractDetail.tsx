@@ -21,7 +21,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 export default function ContractDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { contracts, obligations, loading, updateContract, deleteContract } = useData();
+  const { contracts, obligations, settings, loading, updateContract, deleteContract } = useData();
   const mgr = useObligationManager();
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -52,7 +52,7 @@ export default function ContractDetail() {
     );
   }
 
-  const daysToRenewal = daysBetween(todayISO(), contract.renewalDate);
+  const daysToRenewal = daysBetween(todayISO(settings?.timezone), contract.renewalDate);
   const open = linked.filter((o) => o.status !== 'Completed').length;
 
   return (

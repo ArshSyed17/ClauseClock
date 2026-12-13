@@ -4,6 +4,7 @@ import * as obligationService from '../services/obligationService';
 import * as contractService from '../services/contractService';
 import * as activityService from '../services/activityService';
 import * as settingsService from '../services/settingsService';
+import { todayISO } from '../lib/dates';
 import { useToast } from '../components/Toast';
 
 interface DataState {
@@ -43,8 +44,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       activityService.getActivities(),
       settingsService.getSettings(),
     ]);
-    setObligations(o);
-    setContracts(c);
+    const today = todayISO(s.timezone);
+    setObligations(
+      o.map((item) => ({
+        ...item,
+        status: obligationService.effectiveStatus(item, today),
+      })),
+    );
+    setContracts(
+      c.map((item) => ({
+        ...item,
+        status: contractService.effectiveContractStatus(item, today),
+      })),
+    );
     setActivities(a);
     setSettings(s);
     setError(null);

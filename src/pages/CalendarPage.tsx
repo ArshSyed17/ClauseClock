@@ -6,7 +6,7 @@ import { useObligationManager } from '../hooks/useObligationManager';
 import { Modal } from '../components/Modal';
 import { ContractStatusBadge } from '../components/Badges';
 import { Skeleton } from '../components/ui';
-import { formatCurrency, formatDate, pad, todayISO } from '../lib/dates';
+import { formatCurrency, formatDate, pad, parseISODate, todayISO } from '../lib/dates';
 import type { Contract, Obligation } from '../types';
 
 type Kind = 'due' | 'reminder' | 'renewal';
@@ -33,11 +33,11 @@ const KIND_ICON = { due: ClipboardCheck, reminder: Bell, renewal: RefreshCw };
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function CalendarPage() {
-  const { obligations, contracts, loading } = useData();
+  const { obligations, contracts, settings, loading } = useData();
   const mgr = useObligationManager();
-  const today = todayISO();
-  const now = new Date();
-  const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const today = todayISO(settings?.timezone);
+  const todayDate = parseISODate(today);
+  const [cursor, setCursor] = useState({ y: todayDate.getFullYear(), m: todayDate.getMonth() });
   const [show, setShow] = useState<Record<Kind, boolean>>({ due: true, reminder: true, renewal: true });
   const [dayOpen, setDayOpen] = useState<string | null>(null);
   const [renewal, setRenewal] = useState<Contract | null>(null);
@@ -166,7 +166,7 @@ export default function CalendarPage() {
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" />Overdue</span>
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-brand-400" />Upcoming</span>
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />Completed</span>
-            <button className="btn-secondary !py-1 !text-xs" onClick={() => setCursor({ y: now.getFullYear(), m: now.getMonth() })}>
+            <button className="btn-secondary !py-1 !text-xs" onClick={() => setCursor({ y: todayDate.getFullYear(), m: todayDate.getMonth() })}>
               Today
             </button>
           </div>

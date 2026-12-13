@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { SourceBadge } from './Badges';
 import { Modal } from './Modal';
 import { Field } from './ui';
 import type { Contract, Obligation, ObligationInput } from '../types';
@@ -84,7 +85,7 @@ export function ObligationForm({ open, contracts, obligation, defaultContractId,
 
   const onContract = (id: string) => {
     const c = contracts.find((x) => x.id === id);
-    setValues((prev) => ({ ...prev, contractId: id, vendor: c?.vendor ?? prev.vendor }));
+    setValues((prev) => ({ ...prev, contractId: id, vendor: c?.vendor ?? '' }));
     setErrors((prev) => ({ ...prev, contractId: undefined, vendor: undefined }));
   };
 
@@ -185,12 +186,10 @@ export function ObligationForm({ open, contracts, obligation, defaultContractId,
             ))}
           </select>
         </Field>
-        <Field label="Source" error={errors.source}>
-          <select className={cls('source')} value={values.source} onChange={(e) => set('source', e.target.value as ObligationInput['source'])}>
-            {SOURCES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+        <Field label="Source" hint="Set automatically (Manual in UI, Claude via MCP from MCP server)">
+          <div className="flex h-[38px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3">
+            <SourceBadge source={values.source} />
+          </div>
         </Field>
       </form>
     </Modal>

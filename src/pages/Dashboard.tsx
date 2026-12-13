@@ -51,7 +51,7 @@ const STATUS_BAR: Record<ObligationStatus, string> = {
 export default function Dashboard() {
   const { obligations, contracts, activities, settings, loading } = useData();
   const mgr = useObligationManager();
-  const today = todayISO();
+  const today = todayISO(settings?.timezone);
   const monthPrefix = today.slice(0, 7);
 
   const stats = useMemo(() => {
@@ -97,7 +97,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total Obligations" value={stats.total} icon={ClipboardList} tone="bg-navy-50 text-navy-700" loading={loading} hint="Across all contracts" to="/obligations" />
-        <StatCard label="Due This Month" value={stats.dueMonth} icon={CalendarClock} tone="bg-amber-50 text-amber-700" loading={loading} hint="Open items due before month end" to="/calendar" />
+        <StatCard label="Due This Month" value={stats.dueMonth} icon={CalendarClock} tone="bg-amber-50 text-amber-700" loading={loading} hint="Open items due today through month end" to="/calendar" />
         <StatCard label="Overdue" value={stats.overdue} icon={AlertTriangle} tone="bg-rose-50 text-rose-600" loading={loading} hint="Needs immediate attention" to="/obligations" />
         <StatCard label="Upcoming Renewals" value={stats.renewals} icon={RefreshCw} tone="bg-brand-50 text-brand-700" loading={loading} hint="Renewing in the next 90 days" to="/contracts" />
       </div>
@@ -118,6 +118,7 @@ export default function Dashboard() {
           loading={loading}
           pageSize={6}
           hideCompleted
+          today={today}
           emptyAction={
             <button className="btn-primary" onClick={mgr.openCreate}>
               <Plus className="h-4 w-4" /> New obligation
